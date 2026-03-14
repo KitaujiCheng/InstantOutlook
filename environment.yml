@@ -1,0 +1,23 @@
+name: instantoutlook
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  - python=3.11
+  - cartopy::cartopy
+  - geopandas
+  - fiona
+  - matplotlib
+  - shapely
+  - numpy
+  - pandas
+  - proj
+  - geos
+  - gdal
+  - pip
+  - pip:
+    - fastapi>=0.135.1
+    - uvicorn>=0.41.0
+    - pydantic>=2.12.5
+    - pillow>=12.1.1
+    - pyproj>=3.7.2

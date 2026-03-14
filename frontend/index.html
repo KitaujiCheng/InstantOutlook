@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>InstantOutlook</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css" />
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:"Noto Sans SC","Microsoft YaHei","PingFang SC",sans-serif;background:#152033;color:#dbe2ef;height:100vh;overflow:hidden;display:flex;flex-direction:column}
+.topbar{height:48px;background:#101827;border-bottom:1px solid #22324f;display:flex;align-items:center;padding:0 14px;gap:12px}
+.topbar-title{font-size:16px;font-weight:700;color:#fff;letter-spacing:.3px}
+.tab-group{display:flex;gap:6px}
+.tab-btn{border:1px solid #2a3e63;background:#1a2b46;color:#bdd0f5;padding:6px 14px;border-radius:6px;cursor:pointer;font-weight:700;font-size:13px}
+.tab-btn.active{background:#2b4d80;color:#fff;border-color:#4f78b5}
+.main{flex:1;display:flex;min-height:0}
+.sidebar{width:320px;background:#101827;border-right:1px solid #22324f;display:flex;flex-direction:column;overflow:auto}
+.panel{padding:12px 14px;border-bottom:1px solid #22324f}
+.panel h3{font-size:12px;letter-spacing:.8px;color:#8bb2f1;text-transform:uppercase;margin-bottom:8px}
+label{display:block;font-size:12px;color:#aac0ea;margin:6px 0 4px}
+input,select{width:100%;height:32px;border:1px solid #274169;background:#16243b;color:#e6eeff;border-radius:6px;padding:0 8px;font-size:13px}
+input::placeholder{color:#6f89b7}
+.inline2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.level-picker,.color-picker,.warn-picker{display:flex;flex-wrap:wrap;gap:6px}
+.pick-btn{border:2px solid transparent;padding:5px 9px;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer}
+.pick-btn.active{border-color:#fff}
+.lvl-TSTM{background:#c1e9c1;color:#1f4b1f}.lvl-MRGL{background:#66a366;color:#fff}.lvl-SLGT{background:#ffe066;color:#5f4f00}
+.lvl-ENH{background:#ffa366;color:#5f2a00}.lvl-MDT{background:#e06666;color:#fff}.lvl-HIGH{background:#cc00cc;color:#fff}
+.clr-RED{background:#ff0000;color:#fff}.clr-ORANGE{background:#ff8c00;color:#fff}.clr-YELLOW{background:#ffd700;color:#232323}.clr-BLUE{background:#3baef5;color:#fff}
+.w-TOR{background:#ff0000;color:#fff}.w-SVR{background:#ffff00;color:#232323}
+#featList{flex:1;overflow:auto;padding:10px 14px}
+.item{background:#172742;border:1px solid #253d64;border-radius:6px;padding:6px 8px;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+.sw{width:14px;height:14px;border-radius:3px;border:1px solid #0003}
+.item span{font-size:12px;flex:1}
+.item button{border:none;background:none;color:#ff8d8d;font-size:16px;cursor:pointer}
+.actions{padding:10px 14px;border-top:1px solid #22324f;display:flex;flex-direction:column;gap:8px}
+.btn{height:34px;border:none;border-radius:6px;font-weight:700;cursor:pointer}
+.btn-export{background:#2d5ca3;color:#fff}.btn-clear{background:#253a5a;color:#d2e1ff}
+#map{flex:1;background:#0b111d}
+.loading{position:fixed;inset:0;background:#0007;display:none;align-items:center;justify-content:center;z-index:9999}
+.loading.show{display:flex}
+.loading .dot{width:42px;height:42px;border-radius:999px;border:4px solid #5f77a3;border-top-color:#fff;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="topbar-title">InstantOutlook</div>
+  <div class="tab-group">
+    <button class="tab-btn active" data-mode="outlook">Mode A Outlook</button>
+    <button class="tab-btn" data-mode="nowcast">Mode B Nowcast</button>
+    <button class="tab-btn" data-mode="warning">Mode C Warning</button>
+  </div>
+</div>
+<div class="main">
+  <aside class="sidebar">
+    <div class="panel" id="metaPanel">
+      <h3>Metadata</h3>
+      <div id="dayWrap">
+        <label>Forecast Day</label>
+        <select id="daySelect">
+          <option value="1" selected>Day 1</option>
+          <option value="2">Day 2</option>
+          <option value="3">Day 3</option>
+          <option value="4">Day 4</option>
+          <option value="5">Day 5</option>
+          <option value="6">Day 6</option>
+          <option value="7">Day 7</option>
+        </select>
+      </div>
+      <label>Organization</label>
+      <input id="organization" placeholder="(optional)" value="">
+      <label>Forecaster</label>
+      <input id="forecaster" value="Anonymous">
+      <div id="timeWrap">
+        <label>Issued Time</label>
+        <input id="issuedTime" value="0600Z 03/09/2026" placeholder="0600Z 03/09/2026">
+        <label>Valid (Start / End)</label>
+        <div class="inline2">
+          <input id="validStart" value="1200Z Tue 03/10" placeholder="1200Z Tue 03/10">
+          <input id="validEnd" value="1200Z Tue 03/10" placeholder="1200Z Tue 03/10">
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="panel-outlook">
+      <h3>Risk Level</h3>
+      <div class="level-picker">
+        <button class="pick-btn lvl-TSTM" data-level="TSTM">TSTM</button>
+        <button class="pick-btn lvl-MRGL active" data-level="MRGL">MRGL</button>
+        <button class="pick-btn lvl-SLGT" data-level="SLGT">SLGT</button>
+        <button class="pick-btn lvl-ENH" data-level="ENH">ENH</button>
+        <button class="pick-btn lvl-MDT" data-level="MDT">MDT</button>
+        <button class="pick-btn lvl-HIGH" data-level="HIGH">HIGH</button>
+      </div>
+    </div>
+
+    <div class="panel" id="panel-nowcast" style="display:none">
+      <h3>Alert Color</h3>
+      <div class="color-picker">
+        <button class="pick-btn clr-RED active" data-color="RED">Red</button>
+        <button class="pick-btn clr-ORANGE" data-color="ORANGE">Orange</button>
+        <button class="pick-btn clr-YELLOW" data-color="YELLOW">Yellow</button>
+        <button class="pick-btn clr-BLUE" data-color="BLUE">Blue</button>
+      </div>
+    </div>
+
+    <div class="panel" id="panel-warning" style="display:none">
+      <h3>Warning Type</h3>
+      <div class="warn-picker">
+        <button class="pick-btn w-TOR active" data-wtype="TOR">TOR</button>
+        <button class="pick-btn w-SVR" data-wtype="SVR">SVR</button>
+      </div>
+    </div>
+
+    <div id="featList"></div>
+
+    <div class="actions">
+      <button class="btn btn-export" id="btnExport">Export PNG</button>
+      <button class="btn btn-clear" id="btnClear">Clear Current Mode</button>
+    </div>
+  </aside>
+  <div id="map"></div>
+</div>
+<div class="loading" id="loading"><div class="dot"></div></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+<script>
+const LEVEL_COLORS={TSTM:"#c1e9c1",MRGL:"#66a366",SLGT:"#ffe066",ENH:"#ffa366",MDT:"#e06666",HIGH:"#cc00cc"};
+const LEVEL_EDGE={TSTM:"#55bb55",MRGL:"#005500",SLGT:"#ddaa00",ENH:"#ff6600",MDT:"#cc0000",HIGH:"#cc00cc"};
+const ALERT_COLORS={RED:"#ff0000",ORANGE:"#ff8c00",YELLOW:"#ffd700",BLUE:"#3baef5"};
+const WARN_COLORS={TOR:"#ff0000",SVR:"#ffff00"};
+const WARN_EDGE={TOR:"#b00000",SVR:"#b0a000"};
+
+let mode="outlook";
+let currentLevel="MRGL";
+let currentColor="RED";
+let currentWType="TOR";
+let outlookFeatures=[];
+let nowcastSelections={};
+let warningFeatures=[];
+
+const map=L.map("map",{center:[35,105],zoom:4,preferCanvas:true});
+L.tileLayer("https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png",{attribution:"&copy; CARTO"}).addTo(map);
+
+let countiesLayer=null;
+let provincesLayer=null;
+fetch("/api/borders/provinces").then(r=>r.json()).then(gj=>{
+  provincesLayer=L.geoJSON(gj,{style:{color:"#454544",weight:1.1,fillOpacity:0,interactive:false}}).addTo(map);
+});
+
+function countyDefaultStyle(){
+  return {color:"#454544",weight:0.5,fillOpacity:0,fillColor:"transparent",interactive:true};
+}
+
+function ensureCounties(){
+  if(countiesLayer) return Promise.resolve();
+  return fetch("/api/borders/counties_simplified").then(r=>r.json()).then(gj=>{
+    countiesLayer=L.geoJSON(gj,{style:countyDefaultStyle,onEachFeature:(f,l)=>{
+      const n=(f.properties.NL_NAME_3||f.properties.NAME_3||f.properties.GID_3);
+      l.bindTooltip(n,{sticky:true});
+      l.on("click",()=>onCountyClick(f,l));
+    }});
+  });
+}
+
+function onCountyClick(feature,layer){
+  if(mode!=="nowcast") return;
+  const gid=feature.properties.GID_3;
+  if(nowcastSelections[gid]){
+    delete nowcastSelections[gid];
+    layer.setStyle(countyDefaultStyle());
+  }else{
+    const c=currentColor;
+    nowcastSelections[gid]={layer,color:c,name:(feature.properties.NL_NAME_3||feature.properties.NAME_3||gid)};
+    layer.setStyle({color:ALERT_COLORS[c],weight:1.1,fillColor:ALERT_COLORS[c],fillOpacity:0.5});
+  }
+  renderList();
+}
+
+const drawnItems=new L.FeatureGroup().addTo(map);
+let drawControl=null;
+function setupDraw(){
+  if(drawControl) map.removeControl(drawControl);
+  drawControl=new L.Control.Draw({
+    draw:{polygon:{allowIntersection:false,shapeOptions:{color:"#2b4d80",weight:2}},polyline:false,rectangle:false,circle:false,circlemarker:false,marker:false},
+    edit:{featureGroup:drawnItems,remove:true}
+  });
+  map.addControl(drawControl);
+}
+
+map.on(L.Draw.Event.CREATED,(e)=>{
+  const layer=e.layer;
+  if(mode==="outlook"){
+    layer.setStyle({fillColor:LEVEL_COLORS[currentLevel],fillOpacity:0.25,color:LEVEL_EDGE[currentLevel],weight:2});
+    drawnItems.addLayer(layer);
+    outlookFeatures.push({layer,level:currentLevel});
+  }else if(mode==="warning"){
+    layer.setStyle({fillColor:WARN_COLORS[currentWType],fillOpacity:0.35,color:WARN_EDGE[currentWType],weight:2.3});
+    drawnItems.addLayer(layer);
+    warningFeatures.push({layer,wtype:currentWType});
+  }
+  renderList();
+});
+
+function switchMode(next){
+  mode=next;
+  document.querySelectorAll(".tab-btn").forEach(b=>b.classList.toggle("active",b.dataset.mode===next));
+  document.getElementById("panel-outlook").style.display=next==="outlook"?"block":"none";
+  document.getElementById("panel-nowcast").style.display=next==="nowcast"?"block":"none";
+  document.getElementById("panel-warning").style.display=next==="warning"?"block":"none";
+  document.getElementById("dayWrap").style.display=next==="outlook"?"block":"none";
+  document.getElementById("timeWrap").style.display=next==="outlook"?"block":"none";
+
+  if(next==="nowcast"){
+    if(drawControl){map.removeControl(drawControl);drawControl=null;}
+    ensureCounties().then(()=>{if(!map.hasLayer(countiesLayer)) countiesLayer.addTo(map);});
+    if(map.hasLayer(drawnItems)) map.removeLayer(drawnItems);
+  }else{
+    if(!drawControl) setupDraw();
+    if(countiesLayer && map.hasLayer(countiesLayer)) map.removeLayer(countiesLayer);
+    if(!map.hasLayer(drawnItems)) drawnItems.addTo(map);
+  }
+  renderList();
+}
+
+document.querySelectorAll(".tab-btn").forEach(btn=>btn.addEventListener("click",()=>switchMode(btn.dataset.mode)));
+document.querySelectorAll("[data-level]").forEach(btn=>btn.addEventListener("click",()=>{
+  document.querySelectorAll("[data-level]").forEach(b=>b.classList.remove("active"));
+  btn.classList.add("active");currentLevel=btn.dataset.level;
+}));
+document.querySelectorAll("[data-color]").forEach(btn=>btn.addEventListener("click",()=>{
+  document.querySelectorAll("[data-color]").forEach(b=>b.classList.remove("active"));
+  btn.classList.add("active");currentColor=btn.dataset.color;
+}));
+document.querySelectorAll("[data-wtype]").forEach(btn=>btn.addEventListener("click",()=>{
+  document.querySelectorAll("[data-wtype]").forEach(b=>b.classList.remove("active"));
+  btn.classList.add("active");currentWType=btn.dataset.wtype;
+}));
+
+function renderList(){
+  const box=document.getElementById("featList");box.innerHTML="";
+  if(mode==="outlook"){
+    outlookFeatures.forEach((f,i)=>box.appendChild(itemNode(LEVEL_COLORS[f.level],f.level,()=>{drawnItems.removeLayer(f.layer);outlookFeatures.splice(i,1);renderList();})));
+  }else if(mode==="nowcast"){
+    Object.entries(nowcastSelections).forEach(([gid,s])=>box.appendChild(itemNode(ALERT_COLORS[s.color],s.name,()=>{s.layer.setStyle(countyDefaultStyle());delete nowcastSelections[gid];renderList();})));
+  }else{
+    warningFeatures.forEach((f,i)=>box.appendChild(itemNode(WARN_COLORS[f.wtype],f.wtype,()=>{drawnItems.removeLayer(f.layer);warningFeatures.splice(i,1);renderList();})));
+  }
+}
+function itemNode(color,label,onDel){
+  const d=document.createElement("div");d.className="item";
+  d.innerHTML=`<div class='sw' style='background:${color}'></div><span>${label}</span>`;
+  const b=document.createElement("button");b.textContent="×";b.onclick=onDel;d.appendChild(b);return d;
+}
+
+document.getElementById("btnClear").addEventListener("click",()=>{
+  if(mode==="outlook"){
+    outlookFeatures.forEach(f=>drawnItems.removeLayer(f.layer));outlookFeatures=[];
+  }else if(mode==="nowcast"){
+    Object.values(nowcastSelections).forEach(s=>s.layer.setStyle(countyDefaultStyle()));nowcastSelections={};
+  }else{
+    warningFeatures.forEach(f=>drawnItems.removeLayer(f.layer));warningFeatures=[];
+  }
+  renderList();
+});
+
+function payloadMeta(){
+  return {
+    organization:document.getElementById("organization").value,
+    forecaster:document.getElementById("forecaster").value||"Anonymous",
+    issued_time:document.getElementById("issuedTime").value||"0600Z 03/09/2026",
+    valid_start:document.getElementById("validStart").value||"1200Z Tue 03/10",
+    valid_end:document.getElementById("validEnd").value||"1200Z Tue 03/10"
+  };
+}
+
+function buildGeo(features,key){
+  return {type:"FeatureCollection",features:features.map(f=>({type:"Feature",properties:{[key]:f[key]},geometry:f.layer.toGeoJSON().geometry}))};
+}
+
+function buildWarningGeo(){
+  return {
+    type:"FeatureCollection",
+    features:warningFeatures.map(f=>({
+      type:"Feature",
+      properties:{type:f.wtype},
+      geometry:f.layer.toGeoJSON().geometry
+    }))
+  };
+}
+
+document.getElementById("btnExport").addEventListener("click",async()=>{
+  const loading=document.getElementById("loading");loading.classList.add("show");
+  try{
+    let url="";let body={};
+    if(mode==="outlook"){
+      url="/render/outlook";
+      body={...payloadMeta(),day:parseInt(document.getElementById("daySelect").value,10),geojson:buildGeo(outlookFeatures,"level")};
+    }else if(mode==="nowcast"){
+      url="/render/nowcast";
+      body={organization:document.getElementById("organization").value,forecaster:document.getElementById("forecaster").value||"Anonymous",county_alerts:Object.entries(nowcastSelections).map(([gid,s])=>({gid,color:s.color}))};
+    }else{
+      url="/render/warning";
+      body={
+        organization:document.getElementById("organization").value,
+        forecaster:document.getElementById("forecaster").value||"Anonymous",
+        geojson:buildWarningGeo()
+      };
+    }
+    const resp=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    if(!resp.ok) throw new Error("HTTP "+resp.status);
+    const blob=await resp.blob();
+    const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=`${mode}_${Date.now()}.png`;a.click();URL.revokeObjectURL(a.href);
+  }catch(err){
+    alert("导出失败: "+err.message);
+  }finally{loading.classList.remove("show");}
+});
+
+setupDraw();
+</script>
+</body>
+</html>
